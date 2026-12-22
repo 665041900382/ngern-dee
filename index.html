@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#f5f7f4">
+    <meta name="description" content="บันทึกรายรับรายจ่าย ใช้งานง่ายและเก็บข้อมูลในเครื่อง">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" href="./icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <title>เงินดี — รายรับรายจ่าย</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="เงินดี หน้าหลัก">
+          <span class="brand-mark" aria-hidden="true">฿</span>
+          <span>
+            <strong>เงินดี</strong>
+            <small>จัดการเงินแบบสบายใจ</small>
+          </span>
+        </a>
+        <button id="installButton" class="icon-button install-button" type="button" hidden>ติดตั้งแอป</button>
+      </header>
+
+      <div id="appMessage" class="message" role="status" aria-live="polite" hidden></div>
+
+      <section class="welcome-row">
+        <div>
+          <p class="eyebrow">ภาพรวมการเงิน</p>
+          <h1>สวัสดี 👋</h1>
+          <p class="muted">มาดูแลเงินของคุณไปด้วยกัน</p>
+        </div>
+        <label class="month-picker">
+          <span class="sr-only">เลือกเดือนที่ต้องการดู</span>
+          <input id="monthPicker" type="month">
+        </label>
+      </section>
+
+      <section class="summary-grid" aria-label="สรุปการเงินประจำเดือน">
+        <article class="summary-card income-card">
+          <span class="summary-icon" aria-hidden="true">↙</span>
+          <p>รายรับ</p>
+          <strong id="incomeTotal">฿0</strong>
+        </article>
+        <article class="summary-card expense-card">
+          <span class="summary-icon" aria-hidden="true">↗</span>
+          <p>รายจ่าย</p>
+          <strong id="expenseTotal">฿0</strong>
+        </article>
+        <article class="summary-card balance-card">
+          <span class="summary-icon" aria-hidden="true">＝</span>
+          <p>คงเหลือสุทธิ</p>
+          <strong id="balanceTotal">฿0</strong>
+        </article>
+      </section>
+
+      <div class="content-grid">
+        <section class="panel entry-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">บันทึกทันใจ</p>
+              <h2>เพิ่มรายการ</h2>
+            </div>
+            <span class="heading-emoji" aria-hidden="true">✍️</span>
+          </div>
+          <form id="transactionForm" class="form-stack">
+            <fieldset class="type-switch">
+              <legend class="sr-only">ประเภทรายการ</legend>
+              <label class="type-option income-option">
+                <input type="radio" name="type" value="income" checked>
+                <span>＋ รายรับ</span>
+              </label>
+              <label class="type-option expense-option">
+                <input type="radio" name="type" value="expense">
+                <span>− รายจ่าย</span>
+              </label>
+            </fieldset>
+            <label class="field">
+              <span>จำนวนเงิน</span>
+              <div class="amount-input">
+                <span aria-hidden="true">฿</span>
+                <input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>
+              </div>
+            </label>
+            <label class="field">
+              <span>รายการ</span>
+              <input name="description" type="text" maxlength="100" placeholder="ร้านค้า/รายการ เช่น ข้าวกลางวัน" required>
+            </label>
+            <div class="field-row">
+              <label class="field">
+                <span>หมวดหมู่</span>
+                <select name="category" required></select>
+              </label>
+              <label class="field">
+                <span>วันที่</span>
+                <input name="date" type="date" required>
+              </label>
+            </div>
+            <label class="field">
+              <span>หมายเหตุ / ใช้จ่ายเพื่ออะไร</span>
+              <textarea name="note" rows="2" maxlength="300" placeholder="เช่น ซื้ออาหารกลางวันสำหรับประชุม"></textarea>
+            </label>
+            <details class="tax-details">
+              <summary>รายละเอียดเอกสารและภาษี (ถ้ามี)</summary>
+              <div class="tax-fields">
+                <label class="field">
+                  <span>ประเภทหลักฐาน</span>
+                  <select name="evidenceType">
+                    <option value="receipt">ใบเสร็จ</option>
+                    <option value="full-tax-invoice">ใบกำกับภาษีเต็มรูป</option>
+                    <option value="e-tax-invoice">ใบกำกับภาษีอิเล็กทรอนิกส์</option>
+                    <option value="transfer-slip">สลิปโอนเงิน</option>
+                    <option value="other">อื่น ๆ</option>
+                  </select>
+                </label>
+                <div class="field-row">
+                  <label class="field">
+                    <span>เลขประจำตัวผู้เสียภาษีร้านค้า</span>
+                    <input name="merchantTaxId" type="text" inputmode="numeric" maxlength="20" placeholder="ถ้ามี">
+                  </label>
+                  <label class="field">
+                    <span>สาขาร้านค้า</span>
+                    <input name="merchantBranch" type="text" maxlength="30" placeholder="เช่น 00001">
+                  </label>
+                </div>
+                <label class="field">
+                  <span>เลขที่เอกสาร</span>
+                  <input name="documentNumber" type="text" maxlength="60" placeholder="ถ้ามี">
+                </label>
+                <div class="field-row">
+                  <label class="field">
+                    <span>ยอดก่อนภาษี</span>
+                    <input name="subtotal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ถ้าระบุ">
+                  </label>
+                  <label class="field">
+                    <span>VAT</span>
+                    <input name="vat" type="number" min="0" step="0.01" inputmode="decimal" placeholder="ถ้าระบุ">
+                  </label>
+                </div>
+                <p class="tax-notice">ช่องเหล่านี้ช่วยจัดเก็บหลักฐาน ไม่ใช่การยืนยันว่ารายจ่ายใช้ลดหย่อนภาษีได้</p>
+              </div>
+            </details>
+            <div class="document-upload">
+              <label class="field">
+                <span>แนบใบเสร็จหรือสลิปโอนเงิน</span>
+                <select id="documentKind">
+                  <option value="receipt">ใบเสร็จ</option>
+                  <option value="transfer-slip">สลิปโอนเงิน</option>
+                </select>
+              </label>
+              <label class="file-picker">
+                <input id="documentFile" type="file" accept="image/*" capture="environment">
+                <span aria-hidden="true">📷</span>
+                <span>ถ่ายรูปหรือเลือกรูปจากเครื่อง</span>
+              </label>
+              <p id="ocrStatus" class="ocr-status" role="status" aria-live="polite"></p>
+              <div id="documentPreview" class="document-preview" hidden>
+                <img id="documentImage" alt="ตัวอย่างรูปหลักฐาน">
+                <button id="removeDocumentButton" class="text-button" type="button">เอารูปออก</button>
+              </div>
+            </div>
+            <button class="primary-button" type="submit">บันทึกรายการ</button>
+            <button id="cancelEditButton" class="text-button cancel-edit-button" type="button" hidden>ยกเลิกการแก้ไข</button>
+          </form>
+
+          <div class="category-tools">
+            <label class="field category-add-field">
+              <span>เพิ่มหมวดหมู่สำหรับประเภทที่เลือก</span>
+              <span class="inline-input">
+                <input id="newCategoryName" type="text" maxlength="30" placeholder="ชื่อหมวดหมู่">
+                <button id="addCategoryButton" class="secondary-button" type="button">เพิ่ม</button>
+              </span>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel recurring-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">ไม่ต้องจำเอง</p>
+              <h2>รายการประจำ</h2>
+            </div>
+            <span class="heading-emoji" aria-hidden="true">🔁</span>
+          </div>
+          <p class="section-hint">ระบบจะสร้างรายการที่ถึงกำหนดเมื่อเปิดแอป และไม่สร้างซ้ำ</p>
+          <form id="recurringForm" class="form-stack compact-form">
+            <div class="field-row">
+              <label class="field">
+                <span>รายการ</span>
+                <input name="description" type="text" maxlength="80" placeholder="เช่น เงินเดือน" required>
+              </label>
+              <label class="field">
+                <span>จำนวนเงิน</span>
+                <input name="amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>ประเภท</span>
+                <select name="type">
+                  <option value="expense">รายจ่าย</option>
+                  <option value="income">รายรับ</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>ความถี่</span>
+                <select name="frequency">
+                  <option value="monthly">ทุกเดือน</option>
+                  <option value="weekly">ทุกสัปดาห์</option>
+                  <option value="yearly">ทุกปี</option>
+                </select>
+              </label>
+            </div>
+            <div class="field-row">
+              <label class="field">
+                <span>หมวดหมู่</span>
+                <select name="category"></select>
+              </label>
+              <label class="field">
+                <span>เริ่มทำรายการวันที่</span>
+                <input name="nextDate" type="date" required>
+              </label>
+            </div>
+            <button class="secondary-button full-button" type="submit">＋ เพิ่มรายการประจำ</button>
+          </form>
+          <div id="recurringList" class="recurring-list" aria-live="polite"></div>
+        </section>
+      </div>
+
+      <section class="panel history-panel">
+        <div class="panel-heading history-heading">
+          <div>
+            <p class="eyebrow">รายการล่าสุด</p>
+            <h2>ประวัติรายการ</h2>
+          </div>
+          <div class="backup-actions">
+            <button id="exportButton" class="text-button" type="button">ส่งออกข้อมูล</button>
+            <button id="importButton" class="text-button" type="button">นำเข้าข้อมูล</button>
+            <input id="importFile" type="file" accept="application/json,.json" hidden>
+          </div>
+        </div>
+        <div id="transactionList" class="transaction-list"></div>
+      </section>
+
+      <footer class="app-footer">
+        <span>ข้อมูลเก็บไว้ในอุปกรณ์นี้เท่านั้น</span>
+        <span>เงินดี · ใช้ได้แม้ออฟไลน์</span>
+      </footer>
+    </main>
+    <script type="importmap">
+      {
+        "imports": {
+          "tesseract.js": "./vendor/tesseract.js/tesseract.esm.min.js"
+        }
+      }
+    </script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

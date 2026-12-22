@@ -1,0 +1,138 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  advanceDate,
+  isValidDate,
+  materializeDueOccurrences,
+  parseDocumentText,
+  validateBackup,
+} from "../finance.js";
+
+test("validates calendar dates, including leap days", () => {
+  assert.equal(isValidDate("2024-02-29"), true);
+  assert.equal(isValidDate("2025-02-29"), false);
+  assert.equal(isValidDate("2025-13-01"), false);
+});
+
+test("monthly schedules preserve their original day across short months", () => {
+  assert.equal(advanceDate("2025-01-31", "monthly", 31), "2025-02-28");
+  assert.equal(advanceDate("2025-02-28", "monthly", 31), "2025-03-31");
+});
+
+test("creates due recurring entries once and advances the next date", () => {
+  const rule = {
+    id: "rent",
+    type: "expense",
+    amount: 8000,
+    description: "ค่าเช่า",
+    category: "ที่อยู่อาศัย",
+    frequency: "monthly",
+    nextDate: "2025-01-31",
+    anchorDay: 31,
+  };
+  let id = 0;
+  const first = materializeDueOccurrences([rule], [], "2025-03-31", () => `generated-${++id}`);
+  assert.deepEqual(first.added.map((entry) => entry.occurrenceDate), ["2025-01-31", "2025-02-28", "2025-03-31"]);
+  assert.equal(first.recurringRules[0].nextDate, "2025-04-30");
+
+  const second = materializeDueOccurrences(first.recurringRules, first.transactions, "2025-03-31", () => `generated-${++id}`);
+  assert.equal(second.added.length, 0);
+  assert.equal(second.transactions.length, 3);
+});
+
+test("rejects malformed or duplicate recurring occurrences in backups", () => {
+  const duplicate = {
+    version: 1,
+    categories: { income: ["เงินเดือน"], expense: ["อาหาร"] },
+    recurringRules: [],
+    transactions: [
+      { id: "one", type: "expense", amount: 20, description: "กาแฟ", category: "อาหาร", date: "2025-01-01", recurringId: "coffee", occurrenceDate: "2025-01-01" },
+      { id: "two", type: "expense", amount: 20, description: "กาแฟ", category: "อาหาร", date: "2025-01-01", recurringId: "coffee", occurrenceDate: "2025-01-01" },
+    ],
+  };
+  assert.throws(() => validateBackup(duplicate), /รายการประจำซ้ำ/);
+  assert.throws(() => validateBackup({ version: 1 }), /ไม่ถูกต้องหรือไม่รองรับ/);
+});
+
+test("extracts totals, Thai dates, merchant tax IDs, and VAT from receipts", () => {
+  const parsed = parseDocumentText(`ร้านบ้านข้าว
+วันที่ 22/12/2569
+เลขประจำตัวผู้เสียภาษี 0105559123456
+ยอดก่อนภาษี 100.00
+ภาษีมูลค่าเพิ่ม 7.00
+ยอดรวมทั้งสิ้น 107.00`, "receipt");
+  assert.equal(parsed.description, "ร้านบ้านข้าว");
+  assert.equal(parsed.date, "2026-12-22");
+  assert.equal(parsed.amount, 107);
+  assert.equal(parsed.subtotal, 100);
+  assert.equal(parsed.vat, 7);
+  assert.equal(parsed.merchantTaxId, "0105559123456");
+});
+
+test("extracts transfer amount and suggests income for incoming transfer slips", () => {
+  const parsed = parseDocumentText(`รายการโอนเงินสำเร็จ
+ได้รับเงิน
+วันที่ 3 ก.พ. 2569
+จำนวนเงิน 1,250.00 บาท`, "transfer-slip");
+  assert.equal(parsed.type, "income");
+  assert.equal(parsed.amount, 1250);
+  assert.equal(parsed.date, "2026-02-03");
+  assert.equal(parsed.evidenceType, "transfer-slip");
+});
+
+test("normalizes Thai and OCR-confused digits in dates and reads branch numbers", () => {
+  const parsed = parseDocumentText(`วันที่ ๓/๒/๒๕๖๙
+สาขา 00012
+ยอดรวม 25.00`, "receipt");
+  assert.equal(parsed.date, "2026-02-03");
+  assert.equal(parsed.merchantBranch, "00012");
+  assert.equal(parsed.amount, 25);
+});
+
+test("validates tax evidence fields and linked receipt images in backups", () => {
+  const backup = {
+    version: 2,
+    categories: { income: ["เงินเดือน"], expense: ["อาหาร"] },
+    recurringRules: [],
+    transactions: [{
+      id: "meal",
+      type: "expense",
+      amount: 107,
+      description: "ร้านบ้านข้าว",
+      category: "อาหาร",
+      date: "2026-12-22",
+      note: "อาหารกลางวัน",
+      evidenceType: "full-tax-invoice",
+      documentId: "image-1",
+    }],
+    documents: [{
+      id: "image-1",
+      kind: "receipt",
+      filename: "receipt.jpg",
+      mimeType: "image/jpeg",
+      createdAt: "2026-12-22T00:00:00.000Z",
+      imageDataUrl: "data:image/jpeg;base64,AA==",
+    }],
+  };
+  assert.equal(validateBackup(backup).documents.length, 1);
+  assert.throws(() => validateBackup({ ...backup, documents: [] }), /เอกสารแนบซ้ำหรือไม่ครบ/);
+});
+
+test("migrates existing version-one backups without losing transactions", () => {
+  const migrated = validateBackup({
+    version: 1,
+    transactions: [{
+      id: "old-entry",
+      type: "expense",
+      amount: 25,
+      description: "กาแฟ",
+      category: "อาหาร",
+      date: "2025-01-02",
+    }],
+    recurringRules: [],
+    categories: { income: ["เงินเดือน"], expense: ["อาหาร"] },
+  });
+  assert.equal(migrated.version, 2);
+  assert.equal(migrated.transactions[0].description, "กาแฟ");
+  assert.deepEqual(migrated.documents, []);
+});
