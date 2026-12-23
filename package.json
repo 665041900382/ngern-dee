@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "build:pages": "node build-pages.mjs",
+    "fetch:news": "node fetch-news.mjs",
     "test": "node --test"
   },
   "dependencies": {

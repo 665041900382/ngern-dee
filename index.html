@@ -11,7 +11,7 @@
     <title>เงินดี — รายรับรายจ่าย</title>
   </head>
   <body>
-    <main class="app-shell">
+    <main id="appShell" class="app-shell">
       <header class="topbar">
         <a class="brand" href="./" aria-label="เงินดี หน้าหลัก">
           <span class="brand-mark" aria-hidden="true">฿</span>
@@ -25,6 +25,13 @@
 
       <div id="appMessage" class="message" role="status" aria-live="polite" hidden></div>
 
+      <nav class="app-nav" aria-label="หน้าต่าง ๆ ของแอป">
+        <button class="nav-button active" type="button" data-view="homeView" aria-current="page">ภาพรวม</button>
+        <button class="nav-button" type="button" data-view="assistantView">ผู้ช่วยรายจ่าย</button>
+        <button class="nav-button" type="button" data-view="newsView">ข่าวสาร</button>
+      </nav>
+
+      <div id="homeView">
       <section class="welcome-row">
         <div>
           <p class="eyebrow">ภาพรวมการเงิน</p>
@@ -97,6 +104,7 @@
                 <input name="date" type="date" required>
               </label>
             </div>
+            <button id="categorySuggestionButton" class="category-suggestion" type="button" hidden></button>
             <label class="field">
               <span>เวลา (ถ้ามี)</span>
               <input name="time" type="time">
@@ -255,6 +263,74 @@
         <span>ข้อมูลเก็บไว้ในอุปกรณ์นี้เท่านั้น</span>
         <span>เงินดี · ใช้ได้แม้ออฟไลน์</span>
       </footer>
+      </div>
+
+      <section id="assistantView" class="page-view" hidden>
+        <div class="page-heading">
+          <div>
+            <p class="eyebrow">วิเคราะห์ในเครื่อง · ไม่ส่งข้อมูลการเงินออกไป</p>
+            <h1>ผู้ช่วยจัดการรายจ่าย</h1>
+            <p class="muted">ช่วยแนะนำหมวดหมู่ กรองรายการ และชี้รายจ่ายที่อาจทบทวน กดยืนยันก่อนแก้ข้อมูล</p>
+          </div>
+        </div>
+        <div id="assistantInsights" class="assistant-insights"></div>
+        <section class="panel assistant-panel">
+          <div class="panel-heading">
+            <h2>กรองและจัดหมวดหมู่รายการ</h2>
+          </div>
+          <div class="assistant-filters">
+            <label class="field">
+              <span>ค้นหาชื่อหรือหมายเหตุ</span>
+              <input id="assistantSearch" type="search" placeholder="เช่น น้ำหวาน, ค่าเดินทาง">
+            </label>
+            <label class="field">
+              <span>กรองหมวดหมู่</span>
+              <select id="assistantCategoryFilter">
+                <option value="">ทุกหมวดหมู่</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>เดือน</span>
+              <input id="assistantMonth" type="month">
+            </label>
+          </div>
+          <p id="assistantResultCount" class="section-hint"></p>
+          <div id="assistantResults" class="assistant-results"></div>
+        </section>
+      </section>
+
+      <section id="newsView" class="page-view" hidden>
+        <div class="page-heading news-heading">
+          <div>
+            <p class="eyebrow">พาดหัวจากแหล่งข่าวสาธารณะ · ไม่ใช้ข้อมูลการเงินของคุณ</p>
+            <h1>ข่าวลงทุน เทคโนโลยี และข่าวสำคัญ</h1>
+            <p id="newsUpdatedAt" class="muted">กำลังตรวจสอบข่าว…</p>
+          </div>
+          <button id="refreshNewsButton" class="secondary-button" type="button">อัปเดตข่าว</button>
+        </div>
+        <p id="newsStatus" class="section-hint" role="status" aria-live="polite"></p>
+        <div class="news-legend">
+          <span><strong class="priority-star">★</strong> ควรอ่าน</span>
+          <span><strong class="optional-star">☆</strong> อ่านหรือไม่ก็ได้</span>
+          <span><strong class="read-indicator">●</strong> อ่านแล้ว</span>
+        </div>
+        <div class="news-filters" role="group" aria-label="กรองหมวดข่าว">
+          <button class="news-filter active" type="button" data-news-filter="all">ทั้งหมด</button>
+          <button class="news-filter" type="button" data-news-filter="investment">การลงทุน</button>
+          <button class="news-filter" type="button" data-news-filter="technology">เทคโนโลยี</button>
+          <button class="news-filter" type="button" data-news-filter="important">ข่าวสำคัญ</button>
+          <button class="news-filter" type="button" data-news-filter="unread">ยังไม่ได้อ่าน</button>
+        </div>
+        <div id="newsList" class="news-list" aria-live="polite"></div>
+        <p class="news-disclaimer">แสดงพาดหัวและลิงก์ไปยังต้นฉบับเพื่อประกอบการติดตามข่าว ไม่ใช่คำแนะนำลงทุนหรือการชักชวนซื้อขายหลักทรัพย์</p>
+      </section>
+    </main>
+    <main id="reportView" class="report-view" hidden>
+      <header class="report-view-header">
+        <button id="reportBackButton" class="secondary-button" type="button">← กลับไปหน้าแอป</button>
+        <button id="printReportButton" class="primary-button" type="button">พิมพ์ / บันทึกเป็น PDF</button>
+      </header>
+      <article id="reportContent" class="report-content"></article>
     </main>
     <dialog id="cameraDialog" class="camera-dialog" aria-labelledby="cameraTitle">
       <div class="camera-dialog-content">
@@ -282,10 +358,10 @@
           <input id="reportDate" name="date" type="date" required>
         </label>
         <p id="reportRangePreview" class="report-range-preview"></p>
-        <p class="report-help">จะเปิดหน้ารายงานภาษาไทย จากเมนูพิมพ์ของมือถือเลือก “บันทึกเป็น PDF” หรือแชร์/บันทึกไปยังตำแหน่งที่ต้องการ</p>
+        <p class="report-help">รายงานจะแสดงภายในแอปและกลับไปหน้าก่อนหน้าได้ จากนั้นใช้เมนูพิมพ์/แชร์ของมือถือเพื่อบันทึกเป็น PDF</p>
         <div class="camera-actions">
           <button id="cancelReportButton" class="secondary-button" type="button">ยกเลิก</button>
-          <button class="primary-button" type="submit">เปิดรายงาน</button>
+          <button class="primary-button" type="submit">แสดงรายงาน</button>
         </div>
       </form>
     </dialog>

@@ -7,6 +7,7 @@ import {
   validateBackup,
 } from "./finance.js";
 import { getReportRange, summarizeTransactions } from "./reports.js";
+import { findSpendingReviewCandidates, suggestCategory } from "./assistant.js";
 import {
   blobToDataUrl,
   dataUrlToBlob,
@@ -64,6 +65,25 @@ const elements = {
   reportDateLabel: document.querySelector("#reportDateLabel"),
   reportRangePreview: document.querySelector("#reportRangePreview"),
   cancelReportButton: document.querySelector("#cancelReportButton"),
+  appShell: document.querySelector("#appShell"),
+  reportView: document.querySelector("#reportView"),
+  reportContent: document.querySelector("#reportContent"),
+  reportBackButton: document.querySelector("#reportBackButton"),
+  printReportButton: document.querySelector("#printReportButton"),
+  homeView: document.querySelector("#homeView"),
+  assistantView: document.querySelector("#assistantView"),
+  newsView: document.querySelector("#newsView"),
+  categorySuggestionButton: document.querySelector("#categorySuggestionButton"),
+  assistantInsights: document.querySelector("#assistantInsights"),
+  assistantSearch: document.querySelector("#assistantSearch"),
+  assistantCategoryFilter: document.querySelector("#assistantCategoryFilter"),
+  assistantMonth: document.querySelector("#assistantMonth"),
+  assistantResultCount: document.querySelector("#assistantResultCount"),
+  assistantResults: document.querySelector("#assistantResults"),
+  newsUpdatedAt: document.querySelector("#newsUpdatedAt"),
+  newsStatus: document.querySelector("#newsStatus"),
+  refreshNewsButton: document.querySelector("#refreshNewsButton"),
+  newsList: document.querySelector("#newsList"),
 };
 
 let state;
@@ -75,6 +95,10 @@ let selectedDocument = null;
 let previewUrl = null;
 let documentRemoved = false;
 let cameraStream = null;
+let newsData = { fetchedAt: null, items: [], warnings: [] };
+let newsFilter = "all";
+let reportReturnScroll = 0;
+const NEWS_READ_KEY = "ngern-dee-news-read-v1";
 
 function createId() {
   return crypto.randomUUID();
@@ -486,7 +510,6 @@ function createReportHtml(range, report) {
   </style>
 </head>
 <body>
-  <div class="actions"><button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
   <h1>รายงานรายรับ–รายจ่าย</h1>
   <p><strong>${escapeHtml(formatReportRange(range.startDate, range.endDate))}</strong></p>
   <p class="muted">สร้างเมื่อ ${escapeHtml(generatedAt)} · สรุปจากข้อมูลที่บันทึกในแอป</p>
@@ -511,17 +534,24 @@ function openFinancialReport(period, dateString) {
   try {
     const range = getReportRange(period, dateString);
     const report = summarizeTransactions(state.transactions, range.startDate, range.endDate);
-    const reportWindow = window.open("", "_blank");
-    if (!reportWindow) {
-      showMessage("เปิดรายงานไม่ได้ กรุณาอนุญาตหน้าต่างป๊อปอัปสำหรับแอปนี้", true);
-      return;
-    }
-    reportWindow.document.open();
-    reportWindow.document.write(createReportHtml(range, report));
-    reportWindow.document.close();
+    const reportDocument = new DOMParser().parseFromString(createReportHtml(range, report), "text/html");
+    const styles = [...reportDocument.head.querySelectorAll("style")].map((style) => style.cloneNode(true));
+    const content = [...reportDocument.body.childNodes].map((node) => node.cloneNode(true));
+    elements.reportContent.replaceChildren(...styles, ...content);
+    reportReturnScroll = window.scrollY;
+    elements.appShell.hidden = true;
+    elements.reportView.hidden = false;
+    window.scrollTo(0, 0);
   } catch (error) {
     showMessage(`สร้างรายงานไม่สำเร็จ: ${error.message}`, true);
   }
+}
+
+function closeFinancialReport() {
+  elements.reportView.hidden = true;
+  elements.appShell.hidden = false;
+  elements.reportContent.replaceChildren();
+  window.scrollTo(0, reportReturnScroll);
 }
 
 function selectedType(form) {
@@ -541,6 +571,7 @@ function refreshCategoryOptions(form) {
     return option;
   }));
   if (state.categories[type].includes(previous)) select.value = previous;
+  if (form === elements.transactionForm) renderCategorySuggestion();
 }
 
 function summarize() {
@@ -641,6 +672,255 @@ function render() {
   refreshCategoryOptions(elements.recurringForm);
   summarize();
   renderRecurring();
+  renderAssistant();
+}
+
+function renderCategorySuggestion() {
+  const form = elements.transactionForm;
+  const suggestion = suggestCategory({
+    type: selectedType(form),
+    category: form.elements.category.value,
+    description: form.elements.description.value,
+    note: form.elements.note.value,
+  }, state.categories);
+  elements.categorySuggestionButton.hidden = !suggestion;
+  elements.categorySuggestionButton.textContent = suggestion
+    ? `ผู้ช่วยแนะนำ “${suggestion}” · แตะเพื่อเลือก`
+    : "";
+  elements.categorySuggestionButton.dataset.category = suggestion || "";
+}
+
+function monthTransactions(month) {
+  return state.transactions.filter((transaction) => !month || transaction.date.startsWith(month));
+}
+
+function categoryFilterOptions() {
+  const previous = elements.assistantCategoryFilter.value;
+  const categories = [...new Set(Object.values(state.categories).flat())].sort((a, b) => a.localeCompare(b, "th"));
+  elements.assistantCategoryFilter.replaceChildren(new Option("ทุกหมวดหมู่", ""));
+  for (const category of categories) elements.assistantCategoryFilter.add(new Option(category, category));
+  if (categories.includes(previous)) elements.assistantCategoryFilter.value = previous;
+}
+
+function renderAssistant() {
+  if (!state || !elements.assistantResults) return;
+  if (!elements.assistantMonth.value) elements.assistantMonth.value = localDateString().slice(0, 7);
+  categoryFilterOptions();
+  const transactions = monthTransactions(elements.assistantMonth.value);
+  const candidates = findSpendingReviewCandidates(transactions);
+  elements.assistantInsights.replaceChildren();
+  if (!candidates.length) {
+    const empty = document.createElement("p");
+    empty.className = "assistant-insight-empty";
+    empty.textContent = "ยังไม่พบรายการใช้จ่ายที่เข้ากฎแนะนำ ลองบันทึกรายการและหมายเหตุเพื่อให้ช่วยจัดหมวดหมู่";
+    elements.assistantInsights.append(empty);
+  } else {
+    const heading = document.createElement("h2");
+    heading.textContent = "รายการที่อาจลองทบทวน";
+    elements.assistantInsights.append(heading);
+    for (const candidate of candidates) {
+      const card = document.createElement("article");
+      card.className = "insight-card";
+      const title = document.createElement("strong");
+      title.textContent = candidate.description;
+      const amount = document.createElement("span");
+      amount.textContent = formatCurrency(candidate.amount);
+      const note = document.createElement("small");
+      note.textContent = `${candidate.category} · ${candidate.count} รายการ · ${candidate.suggestion}`;
+      card.append(title, amount, note);
+      elements.assistantInsights.append(card);
+    }
+    const caution = document.createElement("p");
+    caution.className = "assistant-caution";
+    caution.textContent = "เป็นเพียงรายการให้พิจารณา ไม่ใช่คำแนะนำทางการเงินหรือการประหยัดที่รับประกัน";
+    elements.assistantInsights.append(caution);
+  }
+
+  const query = elements.assistantSearch.value.trim().toLocaleLowerCase("th");
+  const selectedCategory = elements.assistantCategoryFilter.value;
+  const filtered = transactions
+    .filter((transaction) => !selectedCategory || transaction.category === selectedCategory)
+    .filter((transaction) => !query || `${transaction.description} ${transaction.note || ""}`.toLocaleLowerCase("th").includes(query))
+    .sort((left, right) => right.date.localeCompare(left.date) || (right.time || "").localeCompare(left.time || ""));
+  elements.assistantResultCount.textContent = `พบ ${filtered.length} จาก ${transactions.length} รายการในเดือนที่เลือก`;
+  elements.assistantResults.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = transactions.length ? "ไม่พบรายการที่ตรงกับตัวกรอง" : "ยังไม่มีรายการในเดือนนี้";
+    elements.assistantResults.append(empty);
+    return;
+  }
+  for (const transaction of filtered) {
+    const row = document.createElement("article");
+    row.className = "assistant-result";
+    const info = document.createElement("span");
+    info.className = "assistant-result-info";
+    const title = document.createElement("strong");
+    title.textContent = transaction.description;
+    const detail = document.createElement("small");
+    detail.textContent = `${transaction.category} · ${formatDate(transaction.date)}${transaction.note ? ` · ${transaction.note}` : ""}`;
+    info.append(title, detail);
+    const amount = document.createElement("strong");
+    amount.className = `transaction-amount ${transaction.type}`;
+    amount.textContent = `${transaction.type === "income" ? "+" : "−"}${formatCurrency(transaction.amount)}`;
+    row.append(info, amount);
+    const suggestion = suggestCategory(transaction, state.categories);
+    if (suggestion) {
+      const applyButton = document.createElement("button");
+      applyButton.type = "button";
+      applyButton.className = "category-suggestion";
+      applyButton.textContent = `แนะนำหมวด “${suggestion}” · ใช้หมวดนี้`;
+      applyButton.addEventListener("click", () => {
+        if (!window.confirm(`เปลี่ยนหมวดหมู่ “${transaction.description}” จาก “${transaction.category}” เป็น “${suggestion}” หรือไม่?`)) return;
+        const previousCategory = transaction.category;
+        transaction.category = suggestion;
+        try {
+          saveState();
+          render();
+          showMessage("เปลี่ยนหมวดหมู่ตามที่ยืนยันแล้ว");
+        } catch (error) {
+          transaction.category = previousCategory;
+          handleStorageError(error);
+        }
+      });
+      row.append(applyButton);
+    }
+    elements.assistantResults.append(row);
+  }
+}
+
+function readNewsIds() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(NEWS_READ_KEY) || "[]");
+    if (!Array.isArray(stored) || stored.some((id) => typeof id !== "string")) {
+      throw new Error("รูปแบบสถานะข่าวไม่ถูกต้อง");
+    }
+    return new Set(stored);
+  } catch (error) {
+    showMessage(`อ่านสถานะข่าวไม่ได้: ${error.message}`, true);
+    return new Set();
+  }
+}
+
+function saveNewsReadIds(readIds) {
+  try {
+    localStorage.setItem(NEWS_READ_KEY, JSON.stringify([...readIds]));
+    return true;
+  } catch (error) {
+    showMessage(`บันทึกสถานะข่าวไม่ได้: ${error.message}`, true);
+    return false;
+  }
+}
+
+function newsCategoryName(category) {
+  return ({ investment: "การลงทุน", technology: "เทคโนโลยี", important: "ข่าวสำคัญ" })[category] || "ข่าวทั่วไป";
+}
+
+function renderNews() {
+  const readIds = readNewsIds();
+  const items = newsData.items.filter((item) => {
+    if (newsFilter === "unread") return !readIds.has(item.id);
+    return newsFilter === "all" || item.category === newsFilter;
+  });
+  elements.newsList.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = newsData.items.length ? "ไม่มีข่าวที่ตรงกับตัวกรอง" : "ยังไม่มีข่าวที่บันทึกไว้";
+    elements.newsList.append(empty);
+    return;
+  }
+  for (const item of items) {
+    const isRead = readIds.has(item.id);
+    const card = document.createElement("article");
+    card.className = `news-card${isRead ? " is-read" : ""}`;
+    const marker = document.createElement("button");
+    marker.type = "button";
+    marker.className = `news-star${isRead ? " read-star" : item.priority ? " priority-star" : " optional-star"}`;
+    marker.textContent = item.priority ? "★" : "☆";
+    marker.setAttribute("aria-label", isRead ? `ทำเครื่องหมาย ${item.title} ว่ายังไม่ได้อ่าน` : `ทำเครื่องหมาย ${item.title} ว่าอ่านแล้ว`);
+    marker.addEventListener("click", () => {
+      const nextReadIds = readNewsIds();
+      if (nextReadIds.has(item.id)) nextReadIds.delete(item.id);
+      else nextReadIds.add(item.id);
+      if (saveNewsReadIds(nextReadIds)) renderNews();
+    });
+    const content = document.createElement("div");
+    content.className = "news-content";
+    const link = document.createElement("a");
+    link.className = "news-title";
+    link.href = item.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = item.title;
+    link.addEventListener("click", () => {
+      const nextReadIds = readNewsIds();
+      nextReadIds.add(item.id);
+      saveNewsReadIds(nextReadIds);
+    });
+    const meta = document.createElement("p");
+    const published = item.publishedAt ? new Date(item.publishedAt) : null;
+    const dateText = published && Number.isFinite(published.getTime())
+      ? new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeZone: "Asia/Bangkok" }).format(published)
+      : "";
+    meta.textContent = [item.source, newsCategoryName(item.category), dateText].filter(Boolean).join(" · ");
+    content.append(link, meta);
+    card.append(marker, content);
+    elements.newsList.append(card);
+  }
+}
+
+async function loadNews() {
+  elements.refreshNewsButton.disabled = true;
+  elements.newsStatus.textContent = "กำลังโหลดข่าวจากแหล่งสาธารณะ…";
+  try {
+    const response = await fetch(new URL("./news.json", import.meta.url), { cache: "no-cache" });
+    if (!response.ok) throw new Error(`โหลดข่าวไม่สำเร็จ (HTTP ${response.status})`);
+    const data = await response.json();
+    if (!data || !Array.isArray(data.items)) throw new Error("รูปแบบข้อมูลข่าวไม่ถูกต้อง");
+    newsData = {
+      fetchedAt: data.fetchedAt || null,
+      warnings: Array.isArray(data.warnings) ? data.warnings : [],
+      items: data.items.filter((item) => {
+        if (!item || typeof item.id !== "string" || typeof item.title !== "string" || typeof item.source !== "string") return false;
+        try {
+          return new URL(item.url).protocol === "https:";
+        } catch {
+          return false;
+        }
+      }),
+    };
+    const fetched = newsData.fetchedAt ? new Date(newsData.fetchedAt) : null;
+    elements.newsUpdatedAt.textContent = fetched && Number.isFinite(fetched.getTime())
+      ? `อัปเดตล่าสุด ${new Intl.DateTimeFormat("th-TH", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Bangkok" }).format(fetched)}`
+      : "ยังไม่มีเวลาอัปเดตจากแหล่งข่าว";
+    elements.newsStatus.textContent = newsData.warnings.length
+      ? `อัปเดตแล้ว ${newsData.items.length} ข่าว · บางแหล่งไม่พร้อมใช้งาน: ${newsData.warnings.join(" / ")}`
+      : `พบ ${newsData.items.length} ข่าวจากแหล่งสาธารณะ`;
+    renderNews();
+  } catch (error) {
+    elements.newsStatus.textContent = `อัปเดตข่าวไม่ได้: ${error.message} กรุณาลองอีกครั้งเมื่อเชื่อมต่ออินเทอร์เน็ต`;
+    if (newsData.items.length) renderNews();
+  } finally {
+    elements.refreshNewsButton.disabled = false;
+  }
+}
+
+function showView(viewId) {
+  if (elements.reportView.hidden === false) closeFinancialReport();
+  for (const view of [elements.homeView, elements.assistantView, elements.newsView]) {
+    view.hidden = view.id !== viewId;
+  }
+  for (const button of document.querySelectorAll(".nav-button")) {
+    const active = button.dataset.view === viewId;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+  if (viewId === "assistantView") renderAssistant();
+  if (viewId === "newsView") loadNews();
+  window.scrollTo(0, 0);
 }
 
 function handleStorageError(error) {
@@ -1002,8 +1282,36 @@ elements.recurringForm.addEventListener("submit", addRecurringRule);
 elements.transactionForm.querySelectorAll('input[name="type"]').forEach((input) => {
   input.addEventListener("change", () => refreshCategoryOptions(elements.transactionForm));
 });
+for (const input of [
+  elements.transactionForm.elements.description,
+  elements.transactionForm.elements.note,
+  elements.transactionForm.elements.category,
+]) {
+  input.addEventListener("input", renderCategorySuggestion);
+  input.addEventListener("change", renderCategorySuggestion);
+}
+elements.categorySuggestionButton.addEventListener("click", () => {
+  elements.transactionForm.elements.category.value = elements.categorySuggestionButton.dataset.category;
+  renderCategorySuggestion();
+});
 elements.recurringForm.elements.type.addEventListener("change", () => refreshCategoryOptions(elements.recurringForm));
 elements.monthPicker.addEventListener("change", summarize);
+document.querySelectorAll(".nav-button").forEach((button) => {
+  button.addEventListener("click", () => showView(button.dataset.view));
+});
+elements.assistantSearch.addEventListener("input", renderAssistant);
+elements.assistantCategoryFilter.addEventListener("change", renderAssistant);
+elements.assistantMonth.addEventListener("change", renderAssistant);
+document.querySelectorAll(".news-filter").forEach((button) => {
+  button.addEventListener("click", () => {
+    newsFilter = button.dataset.newsFilter;
+    document.querySelectorAll(".news-filter").forEach((filterButton) => {
+      filterButton.classList.toggle("active", filterButton === button);
+    });
+    renderNews();
+  });
+});
+elements.refreshNewsButton.addEventListener("click", loadNews);
 elements.addCategoryButton.addEventListener("click", addCategory);
 elements.cancelEditButton.addEventListener("click", cancelEdit);
 elements.cameraButton.addEventListener("click", openCamera);
@@ -1031,6 +1339,8 @@ elements.reportForm.addEventListener("submit", (event) => {
   openFinancialReport(elements.reportPeriod.value, elements.reportDate.value);
   elements.reportDialog.close();
 });
+elements.reportBackButton.addEventListener("click", closeFinancialReport);
+elements.printReportButton.addEventListener("click", () => window.print());
 elements.importButton.addEventListener("click", () => elements.importFile.click());
 elements.importFile.addEventListener("change", importBackup);
 

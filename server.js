@@ -10,6 +10,8 @@ const files = new Map([
   ["/app.js", "app.js"],
   ["/finance.js", "finance.js"],
   ["/reports.js", "reports.js"],
+  ["/assistant.js", "assistant.js"],
+  ["/news.json", "news.json"],
   ["/manifest.json", "manifest.json"],
   ["/sw.js", "sw.js"],
   ["/icon.svg", "icon.svg"],
