@@ -69,6 +69,45 @@ test("extracts totals, Thai dates, merchant tax IDs, and VAT from receipts", () 
   assert.equal(parsed.merchantTaxId, "0105559123456");
 });
 
+test("chooses the final payable total from a receipt with subtotal, discount, and VAT", () => {
+  const parsed = parseDocumentText(`ใบกำกับภาษีอย่างย่อ/ใบเสร็จรับเงิน
+บริษัท โฟลว์แอคเคาท์ ทดสอบ จำกัด
+เลขผู้เสียภาษี 0105558096348
+ใบกำกับภาษีอย่างย่อ/ใบเสร็จรับเงิน CA2025020012
+วันที่ 27/02/2025
+50 เมล็ดกาแฟคั่วเข้ม 11,875.00
+จำนวนรวม 50
+รวมเป็นเงิน 12,500.00
+ส่วนลด 625.00
+จำนวนเงินหลังหักส่วนลด 11,875.00
+ราคาไม่รวมภาษีมูลค่าเพิ่ม 11,098.13
+ภาษีมูลค่าเพิ่ม 7% 776.87
+รวมทั้งสิ้น 11,875.00`, "receipt");
+  assert.equal(parsed.amount, 11875);
+  assert.equal(parsed.date, "2025-02-27");
+  assert.equal(parsed.merchantTaxId, "0105558096348");
+  assert.equal(parsed.documentNumber, "CA2025020012");
+  assert.equal(parsed.evidenceType, "receipt");
+});
+
+test("does not mistake invoice template numbers for a payable amount", () => {
+  const parsed = parseDocumentText(`บริษัท อาร์ เค ที เอ็นจิเนียริ่ง แอนด์ เซอร์วิส จำกัด
+เลขประจำตัวผู้เสียภาษีอากร 0135550035587
+ใบกำกับภาษี / ใบส่งสินค้า
+TAX INVOICE ORIGINAL / DELIVERY ORDER
+สำนักงาน 102/80 หมู่ 3 จังหวัดปทุมธานี 12160
+โทรศัพท์ 0-2979-0114
+วันที่
+เลขที่
+รายการ DESCRIPTION จำนวน QUANTITY UNIT PRICE AMOUNT
+รวมเงิน SUB TOTAL
+ภาษีมูลค่าเพิ่ม VAT
+จำนวนเงินรวมทั้งสิ้น TOTAL AMOUNT`, "receipt");
+  assert.equal(parsed.amount, null);
+  assert.equal(parsed.evidenceType, "full-tax-invoice");
+  assert.equal(parsed.merchantTaxId, "0135550035587");
+});
+
 test("extracts transfer amount and suggests income for incoming transfer slips", () => {
   const parsed = parseDocumentText(`รายการโอนเงินสำเร็จ
 ได้รับเงิน

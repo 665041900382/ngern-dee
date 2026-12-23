@@ -211,8 +211,39 @@ function parseTransferAmount(lines) {
   return currencyLine ? amountCandidates(currencyLine).at(-1) : null;
 }
 
+function parseReceiptAmount(lines) {
+  const excludedLinePattern = /ก่อนภาษี|ไม่รวมภาษี|subtotal|sub[\s-]*total|vat|ภาษีมูลค่าเพิ่ม|ภาษี\b|ส่วนลด|discount|ราคาต่อหน่วย|ราคาสินค้า|unit\s*price|จำนวนสินค้า|quantity|เงินทอน|change|ยอดเงินคงเหลือ|ยอดคงเหลือ|เงินในบัญชี|balance/i;
+  const totalLabels = [
+    /ยอด(?:เงิน)?(?:ที่)?(?:ต้อง)?ชำระ|ยอดสุทธิ|ยอดรวมทั้งสิ้น|จำนวนเงินรวมทั้งสิ้น|จำนวนเงินที่ชำระ|ชำระเงินแล้ว|grand\s*total|total\s*amount|amount\s*due|total\s*due|net\s*total|payment\s*amount/i,
+    /รวมทั้งสิ้น|รวมทั้งหมด|รวมเป็นเงิน|รวมเงิน|ยอดรวม|total/i,
+  ];
+  for (const labels of totalLabels) {
+    const index = lines.findLastIndex((line) => labels.test(line) && !excludedLinePattern.test(line));
+    if (index < 0) continue;
+
+    const line = lines[index];
+    const labelIndex = line.search(labels);
+    const afterLabel = line.slice(labelIndex).split(/ยอดเงินคงเหลือ|ยอดคงเหลือ|เงินในบัญชี|balance/i, 1)[0];
+    const amount = amountCandidates(afterLabel).at(-1);
+    if (amount) return amount;
+
+    for (const nextLine of lines.slice(index + 1, index + 3)) {
+      if (excludedLinePattern.test(nextLine) || totalLabels.some((pattern) => pattern.test(nextLine))) break;
+      const nextAmount = amountCandidates(nextLine).at(-1);
+      if (nextAmount) return nextAmount;
+    }
+  }
+
+  return null;
+}
+
 function isTransferSlipText(text) {
   return /โอนเงินสำเร็จ|รายการโอนเงิน|สลิปโอนเงิน|รับโอน|เงินเข้าบัญชี|โอนเข้า|transfer\s*successful|transfer\s*slip|incoming\s*transfer/i.test(text);
+}
+
+function isFullTaxInvoiceText(text) {
+  return /ใบกำกับภาษี|tax\s*invoice/i.test(text)
+    && !/ใบกำกับภาษีอย่างย่อ|ใบกำกับภาษี\s*ย่อ|abbreviated\s*tax\s*invoice|simplified\s*tax\s*invoice/i.test(text);
 }
 
 function looksLikeDateLine(line) {
@@ -294,14 +325,9 @@ export function parseDocumentText(text, kind) {
   }
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const transfer = kind === "transfer-slip" || isTransferSlipText(text);
-  const totalLinePattern = /ยอด(?:ชำระ|รวม|สุทธิ|ทั้งสิ้น)|รวม(?:ทั้งสิ้น|สุทธิ|เงิน)?|grand\s*total|total|amount\s*due/i;
-  const totalLine = lines.findLast((line) => totalLinePattern.test(line) && amountCandidates(line).length > 0);
-  const allAmounts = lines.filter((line) => !looksLikeDateLine(line)).flatMap(amountCandidates);
   const amount = transfer
     ? parseTransferAmount(lines)
-    : totalLine
-      ? amountCandidates(totalLine).at(-1)
-      : (allAmounts.length > 0 ? Math.max(...allAmounts) : null);
+    : parseReceiptAmount(lines);
   const recipientLine = transfer
     ? lines.find((line) => /(?:ผู้รับ|ชื่อบัญชีปลายทาง|to\s*account)\s*[:：-]?\s*\S+/i.test(line))
     : undefined;
@@ -309,7 +335,12 @@ export function parseDocumentText(text, kind) {
   const branchMatch = text.match(/(?:สาขา|branch)\s*(?:ที่)?\s*[:#-]?\s*([0-9]{1,6})/i);
   const invoiceLine = lines.find((line) => /(?:เลขที่|invoice|receipt\s*(?:no|number))/i.test(line));
   const invoiceNumber = invoiceLine
-    ?.match(/(?:เลขที่|invoice(?:\s*(?:no|number))?|receipt\s*(?:no|number))\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{2,30})/i)?.[1] || "";
+    ?.match(/(?:เลขที่|invoice(?:\s*(?:no|number))?|receipt\s*(?:no|number))\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{2,30})/i)?.[1]
+    || lines
+      .filter((line) => /ใบกำกับภาษี|ใบเสร็จรับเงิน|tax\s*invoice/i.test(line))
+      .map((line) => line.match(/\b([A-Z]{1,5}\d[A-Z0-9/-]{2,30})\b/i)?.[1])
+      .find(Boolean)
+    || "";
   const findLabeledAmount = (pattern) => {
     const line = lines.findLast((candidate) => pattern.test(candidate) && amountCandidates(candidate).length > 0);
     return line ? amountCandidates(line).at(-1) : null;
@@ -320,7 +351,7 @@ export function parseDocumentText(text, kind) {
       && !/\d{8,}|(?:ยอด|รวม|total|amount|vat|tax|วันที่|เวลา|date|ref|เลขที่|รายการโอนเงินสำเร็จ|โอนเงินสำเร็จ|transfer\s*successful|transaction\s*completed)/i.test(line));
   return {
     type: incoming ? "income" : "expense",
-    evidenceType: transfer ? "transfer-slip" : "receipt",
+    evidenceType: transfer ? "transfer-slip" : isFullTaxInvoiceText(text) ? "full-tax-invoice" : "receipt",
     amount,
     date: parseDateFromText(text),
     time: transfer ? parseTimeFromText(text) : null,
