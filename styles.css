@@ -112,6 +112,10 @@ h2 { margin: 0; font-size: 19px; line-height: 1.35; }
 .report-dialog::backdrop { background: rgb(16 28 21 / 58%); }
 .report-dialog-content { display: grid; gap: 13px; padding: 20px; }
 .report-dialog-content h2 { margin: 0; }
+.export-choice { display: grid; gap: 5px; padding: 13px; border: 1px solid #d6e5d9; border-radius: 10px; color: var(--ink); background: white; text-align: left; }
+.export-choice:hover { border-color: var(--green); background: #f8fbf8; }
+.export-choice strong { color: var(--green-dark); font-size: 14px; }
+.export-choice span { color: var(--muted); font-size: 12px; font-weight: 400; line-height: 1.5; }
 .report-range-preview { margin: 0; color: var(--green-dark); font-size: 13px; font-weight: 600; }
 .report-help { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .ocr-status { min-height: 18px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }

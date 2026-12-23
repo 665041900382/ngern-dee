@@ -53,7 +53,10 @@ const elements = {
   importButton: document.querySelector("#importButton"),
   importFile: document.querySelector("#importFile"),
   installButton: document.querySelector("#installButton"),
-  reportButton: document.querySelector("#reportButton"),
+  exportDialog: document.querySelector("#exportDialog"),
+  exportPdfButton: document.querySelector("#exportPdfButton"),
+  exportJsonButton: document.querySelector("#exportJsonButton"),
+  cancelExportButton: document.querySelector("#cancelExportButton"),
   reportDialog: document.querySelector("#reportDialog"),
   reportForm: document.querySelector("#reportForm"),
   reportPeriod: document.querySelector("#reportPeriod"),
@@ -414,6 +417,12 @@ function updateReportRangePreview() {
   }
 }
 
+function openReportDialog() {
+  elements.reportDate.value = localDateString();
+  updateReportRangePreview();
+  elements.reportDialog.showModal();
+}
+
 function reportRows(items, emptyMessage, renderItem) {
   return items.length
     ? items.map(renderItem).join("")
@@ -493,6 +502,7 @@ function createReportHtml(range, report) {
   <p class="note">นับจำนวนรายการที่มีคำในชื่อหรือหมายเหตุ ไม่ใช่จำนวนแก้วหรือชิ้น เว้นแต่ระบุไว้ในข้อมูลเอง ยอดตามคำอาจซ้ำกันได้เมื่อรายการเดียวมีหลายคำ</p>
   <h2>รายละเอียดทุกรายการ</h2>
   <table><thead><tr><th>วันที่/เวลา</th><th>ประเภท</th><th>รายการ/หมายเหตุ</th><th>หมวดหมู่</th><th class="number">จำนวนเงิน</th></tr></thead><tbody>${transactionRows}</tbody></table>
+  <p class="note">ต้องการเก็บใน Google Drive: ใช้เมนูพิมพ์/แชร์ของมือถือเพื่อบันทึกหรือแชร์ PDF ไปยังแอป Drive ด้วยตนเอง แอปเงินดีจะไม่เชื่อมต่อหรืออัปโหลดไป Drive เอง</p>
 </body>
 </html>`;
 }
@@ -885,7 +895,7 @@ async function exportBackup() {
     link.download = `ngern-dee-backup-${localDateString()}.json`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showMessage("ส่งออกข้อมูลและรูปหลักฐานแล้ว");
+    showMessage("ดาวน์โหลดไฟล์สำรอง JSON พร้อมรูปหลักฐานแล้ว");
   } catch (error) {
     showMessage(`ส่งออกข้อมูลไม่สำเร็จ: ${error.message}`, true);
   }
@@ -1002,12 +1012,16 @@ elements.capturePhotoButton.addEventListener("click", captureCameraPhoto);
 elements.cameraDialog.addEventListener("close", stopCamera);
 elements.documentFile.addEventListener("change", handleDocumentSelection);
 elements.removeDocumentButton.addEventListener("click", removeSelectedDocument);
-elements.exportButton.addEventListener("click", exportBackup);
-elements.reportButton.addEventListener("click", () => {
-  elements.reportDate.value = localDateString();
-  updateReportRangePreview();
-  elements.reportDialog.showModal();
+elements.exportButton.addEventListener("click", () => elements.exportDialog.showModal());
+elements.exportPdfButton.addEventListener("click", () => {
+  elements.exportDialog.close();
+  openReportDialog();
 });
+elements.exportJsonButton.addEventListener("click", () => {
+  elements.exportDialog.close();
+  exportBackup();
+});
+elements.cancelExportButton.addEventListener("click", () => elements.exportDialog.close());
 elements.reportPeriod.addEventListener("change", updateReportRangePreview);
 elements.reportDate.addEventListener("change", updateReportRangePreview);
 elements.cancelReportButton.addEventListener("click", () => elements.reportDialog.close());

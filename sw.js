@@ -1,4 +1,4 @@
-const CACHE_NAME = "ngern-dee-shell-v13";
+const CACHE_NAME = "ngern-dee-shell-v14";
 const APP_SHELL = [
   "./", "./index.html", "./styles.css", "./app.js", "./finance.js", "./reports.js", "./attachments.js",
   "./manifest.json", "./icon.svg", "./vendor/tesseract.js/tesseract.esm.min.js",

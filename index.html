@@ -243,8 +243,7 @@
             <h2>ประวัติรายการ</h2>
           </div>
           <div class="backup-actions">
-            <button id="reportButton" class="text-button" type="button">รายงาน PDF</button>
-            <button id="exportButton" class="text-button" type="button">ส่งออกข้อมูล</button>
+            <button id="exportButton" class="text-button" type="button">ส่งออก / สำรองข้อมูล</button>
             <button id="importButton" class="text-button" type="button">นำเข้าข้อมูล</button>
             <input id="importFile" type="file" accept="application/json,.json" hidden>
           </div>
@@ -289,6 +288,20 @@
           <button class="primary-button" type="submit">เปิดรายงาน</button>
         </div>
       </form>
+    </dialog>
+    <dialog id="exportDialog" class="report-dialog" aria-labelledby="exportTitle">
+      <div class="report-dialog-content">
+        <h2 id="exportTitle">เลือกวิธีส่งออก</h2>
+        <button id="exportPdfButton" class="export-choice" type="button">
+          <strong>รายงาน PDF</strong>
+          <span>อ่านหรือพิมพ์รายงาน แล้วบันทึก/แชร์ไป Google Drive ผ่านเมนูมือถือ</span>
+        </button>
+        <button id="exportJsonButton" class="export-choice" type="button">
+          <strong>ไฟล์สำรอง JSON</strong>
+          <span>สำรองข้อมูลและรูป เพื่อใช้กู้คืนหรือนำเข้าในแอปนี้</span>
+        </button>
+        <button id="cancelExportButton" class="secondary-button" type="button">ยกเลิก</button>
+      </div>
     </dialog>
     <script type="importmap">
       {
