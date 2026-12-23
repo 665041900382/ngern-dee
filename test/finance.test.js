@@ -80,6 +80,16 @@ test("extracts transfer amount and suggests income for incoming transfer slips",
   assert.equal(parsed.evidenceType, "transfer-slip");
 });
 
+test("uses the transfer amount instead of the fee or remaining balance", () => {
+  const parsed = parseDocumentText(`ทำรายการสำเร็จ
+จำนวน:
+888.00 บาท
+ค่าธรรมเนียม:
+0.00 บาท
+ยอดเงินคงเหลือ: 83,888.00 บาท`, "transfer-slip");
+  assert.equal(parsed.amount, 888);
+});
+
 test("normalizes Thai and OCR-confused digits in dates and reads branch numbers", () => {
   const parsed = parseDocumentText(`วันที่ ๓/๒/๒๕๖๙
 สาขา 00012

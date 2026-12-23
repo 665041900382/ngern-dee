@@ -179,6 +179,30 @@ function amountCandidates(line) {
     .filter((amount) => amount !== null && amount < 1_000_000_000);
 }
 
+function parseTransferAmount(lines) {
+  const amountLabelPattern = /จำนวน(?:เงิน)?|ยอด(?:เงิน)?โอน|ยอดที่โอน|จำนวนที่โอน|transfer\s*amount|amount(?:\s*(?:sent|received|transferred))?/i;
+  const excludedLinePattern = /ยอดเงินคงเหลือ|คงเหลือ|balance|ค่าธรรมเนียม|ค่าบริการ|\bfee\b/i;
+  const labeledIndex = lines.findLastIndex((line) => (
+    amountLabelPattern.test(line) && !excludedLinePattern.test(line)
+  ));
+  if (labeledIndex >= 0) {
+    const labeledAmount = amountCandidates(lines[labeledIndex]).at(-1);
+    if (labeledAmount) return labeledAmount;
+    for (const line of lines.slice(labeledIndex + 1, labeledIndex + 3)) {
+      if (excludedLinePattern.test(line) || amountLabelPattern.test(line)) break;
+      const amount = amountCandidates(line).at(-1);
+      if (amount) return amount;
+    }
+  }
+  const currencyLine = lines.find((line) => (
+    !looksLikeDateLine(line)
+    && !excludedLinePattern.test(line)
+    && /บาท|THB|฿/i.test(line)
+    && amountCandidates(line).length > 0
+  ));
+  return currencyLine ? amountCandidates(currencyLine).at(-1) : null;
+}
+
 function looksLikeDateLine(line) {
   return /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(line)
     || /\d{1,2}\s*(?:ม\.ค\.|มกราคม|ก\.พ\.|กุมภาพันธ์|มี\.ค\.|มีนาคม|เม\.ย\.|เมษายน|พ\.ค\.|พฤษภาคม|มิ\.ย\.|มิถุนายน|ก\.ค\.|กรกฎาคม|ส\.ค\.|สิงหาคม|ก\.ย\.|กันยายน|ต\.ค\.|ตุลาคม|พ\.ย\.|พฤศจิกายน|ธ\.ค\.|ธันวาคม)\s*\d{4}/.test(line);
@@ -233,14 +257,14 @@ export function parseDocumentText(text, kind) {
   }
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   const transfer = kind === "transfer-slip";
-  const totalLinePattern = transfer
-    ? /จำนวนเงิน|ยอดโอน|amount|transfer|บาท|รับโอน|โอนเงิน/i
-    : /ยอด(?:ชำระ|รวม|สุทธิ|ทั้งสิ้น)|รวม(?:ทั้งสิ้น|สุทธิ|เงิน)?|grand\s*total|total|amount\s*due/i;
+  const totalLinePattern = /ยอด(?:ชำระ|รวม|สุทธิ|ทั้งสิ้น)|รวม(?:ทั้งสิ้น|สุทธิ|เงิน)?|grand\s*total|total|amount\s*due/i;
   const totalLine = lines.findLast((line) => totalLinePattern.test(line) && amountCandidates(line).length > 0);
   const allAmounts = lines.filter((line) => !looksLikeDateLine(line)).flatMap(amountCandidates);
-  const amount = totalLine
-    ? amountCandidates(totalLine).at(-1)
-    : (allAmounts.length > 0 ? Math.max(...allAmounts) : null);
+  const amount = transfer
+    ? parseTransferAmount(lines)
+    : totalLine
+      ? amountCandidates(totalLine).at(-1)
+      : (allAmounts.length > 0 ? Math.max(...allAmounts) : null);
   const recipientLine = transfer
     ? lines.find((line) => /(?:ผู้รับ|ชื่อบัญชีปลายทาง|to\s*account)\s*[:：-]?\s*\S+/i.test(line))
     : undefined;
