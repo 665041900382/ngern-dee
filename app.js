@@ -192,16 +192,18 @@ function applyDocumentText(text, kind) {
   if (parsed.subtotal !== null) elements.transactionForm.elements.subtotal.value = parsed.subtotal;
   if (parsed.vat !== null) elements.transactionForm.elements.vat.value = parsed.vat;
   elements.transactionForm.querySelector(`input[name="type"][value="${parsed.type}"]`).checked = true;
+  const isTransfer = parsed.evidenceType === "transfer-slip";
   elements.transactionForm.elements.evidenceType.value = parsed.evidenceType;
+  elements.documentKind.value = isTransfer ? "transfer-slip" : "receipt";
   refreshCategoryOptions(elements.transactionForm);
-  if (kind === "transfer-slip" && state.categories[parsed.type].includes("อื่น ๆ")) {
+  if (isTransfer && state.categories[parsed.type].includes("อื่น ๆ")) {
     elements.transactionForm.elements.category.value = "อื่น ๆ";
   }
   const missing = [
     parsed.amount === null ? "ยอดเงิน" : null,
     parsed.date === null ? "วันที่" : null,
     parsed.description === "" ? "ชื่อร้าน/รายการ" : null,
-    kind === "transfer-slip" ? "ประเภทรายรับ/รายจ่าย" : null,
+    isTransfer ? "ประเภทรายรับ/รายจ่าย" : null,
   ].filter(Boolean);
   elements.ocrStatus.textContent = missing.length
     ? `อ่านรูปบนอุปกรณ์แล้ว โปรดกรอกหรือตรวจสอบ${missing.join(" และ ")}ก่อนบันทึก`

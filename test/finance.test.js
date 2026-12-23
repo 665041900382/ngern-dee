@@ -100,6 +100,24 @@ test("uses the transfer amount instead of the fee or remaining balance", () => {
   assert.equal(parsed.amount, 888);
 });
 
+test("recognizes transfer slips from their text and keeps a small transfer amount over a large balance", () => {
+  const parsed = parseDocumentText(`โอนเงินสำเร็จ
+จำนวนเงิน 50.00 บาท ยอดเงินคงเหลือหลังทำรายการ 16,000.00 บาท
+ค่าธรรมเนียม 0.00 บาท`, "receipt");
+  assert.equal(parsed.amount, 50);
+  assert.equal(parsed.evidenceType, "transfer-slip");
+  assert.equal(parsed.type, "expense");
+});
+
+test("does not mistake a balance line for a transfer amount when the label is on a separate line", () => {
+  const parsed = parseDocumentText(`โอนเงินสำเร็จ
+จำนวนเงิน
+50.00 บาท
+ยอดเงินในบัญชีหลังทำรายการ
+16,000.00 บาท`, "transfer-slip");
+  assert.equal(parsed.amount, 50);
+});
+
 test("accepts valid optional transaction times and rejects malformed backup times", () => {
   const transaction = {
     id: "timed-entry",

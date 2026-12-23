@@ -188,16 +188,17 @@ function amountCandidates(line) {
 
 function parseTransferAmount(lines) {
   const amountLabelPattern = /จำนวน(?:เงิน)?|ยอด(?:เงิน)?โอน|ยอดที่โอน|จำนวนที่โอน|transfer\s*amount|amount(?:\s*(?:sent|received|transferred))?/i;
-  const excludedLinePattern = /ยอดเงินคงเหลือ|คงเหลือ|balance|ค่าธรรมเนียม|ค่าบริการ|\bfee\b/i;
-  const labeledIndex = lines.findLastIndex((line) => (
-    amountLabelPattern.test(line) && !excludedLinePattern.test(line)
-  ));
+  const excludedLinePattern = /ยอดเงินคงเหลือ|ยอดคงเหลือ|คงเหลือ|เงินในบัญชี|ยอดเงินในบัญชี|balance|ค่าธรรมเนียม|ค่าบริการ|\bfee\b/i;
+  const labeledIndex = lines.findLastIndex((line) => amountLabelPattern.test(line) && !/ค่าธรรมเนียม|ค่าบริการ|\bfee\b/i.test(line));
   if (labeledIndex >= 0) {
-    const labeledAmount = amountCandidates(lines[labeledIndex]).at(-1);
+    const labeledLine = lines[labeledIndex];
+    const labelIndex = labeledLine.search(amountLabelPattern);
+    const afterLabel = labeledLine.slice(labelIndex).split(excludedLinePattern, 1)[0];
+    const labeledAmount = amountCandidates(afterLabel)[0];
     if (labeledAmount) return labeledAmount;
     for (const line of lines.slice(labeledIndex + 1, labeledIndex + 3)) {
       if (excludedLinePattern.test(line) || amountLabelPattern.test(line)) break;
-      const amount = amountCandidates(line).at(-1);
+      const amount = amountCandidates(line)[0];
       if (amount) return amount;
     }
   }
@@ -208,6 +209,10 @@ function parseTransferAmount(lines) {
     && amountCandidates(line).length > 0
   ));
   return currencyLine ? amountCandidates(currencyLine).at(-1) : null;
+}
+
+function isTransferSlipText(text) {
+  return /โอนเงินสำเร็จ|รายการโอนเงิน|สลิปโอนเงิน|รับโอน|เงินเข้าบัญชี|โอนเข้า|transfer\s*successful|transfer\s*slip|incoming\s*transfer/i.test(text);
 }
 
 function looksLikeDateLine(line) {
@@ -288,7 +293,7 @@ export function parseDocumentText(text, kind) {
     throw new Error("อ่านข้อความหรือชนิดเอกสารไม่ถูกต้อง");
   }
   const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const transfer = kind === "transfer-slip";
+  const transfer = kind === "transfer-slip" || isTransferSlipText(text);
   const totalLinePattern = /ยอด(?:ชำระ|รวม|สุทธิ|ทั้งสิ้น)|รวม(?:ทั้งสิ้น|สุทธิ|เงิน)?|grand\s*total|total|amount\s*due/i;
   const totalLine = lines.findLast((line) => totalLinePattern.test(line) && amountCandidates(line).length > 0);
   const allAmounts = lines.filter((line) => !looksLikeDateLine(line)).flatMap(amountCandidates);
