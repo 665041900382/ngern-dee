@@ -147,6 +147,7 @@ function applyDocumentText(text, kind) {
   const parsed = parseDocumentText(text, kind);
   if (parsed.amount !== null) elements.transactionForm.elements.amount.value = parsed.amount;
   if (parsed.date) elements.transactionForm.elements.date.value = parsed.date;
+  if (parsed.time) elements.transactionForm.elements.time.value = parsed.time;
   if (parsed.description) elements.transactionForm.elements.description.value = parsed.description;
   if (parsed.note) elements.transactionForm.elements.note.value = parsed.note;
   if (parsed.merchantTaxId) elements.transactionForm.elements.merchantTaxId.value = parsed.merchantTaxId;
@@ -319,6 +320,7 @@ async function editTransaction(id) {
   elements.transactionForm.elements.description.value = transaction.description;
   elements.transactionForm.elements.category.value = transaction.category;
   elements.transactionForm.elements.date.value = transaction.date;
+  elements.transactionForm.elements.time.value = transaction.time || "";
   elements.transactionForm.elements.note.value = transaction.note || "";
   elements.transactionForm.elements.evidenceType.value = transaction.evidenceType || "receipt";
   elements.transactionForm.elements.merchantTaxId.value = transaction.merchantTaxId || "";
@@ -433,6 +435,7 @@ function summarize() {
     metadata.textContent = [
       transaction.category,
       formatDate(transaction.date),
+      transaction.time || "",
       transaction.note,
       transaction.documentId ? "แนบหลักฐานแล้ว" : "",
     ].filter(Boolean).join(" · ");
@@ -524,6 +527,7 @@ async function addTransaction(event) {
     description,
     category: String(formData.get("category")),
     date,
+    time: String(formData.get("time") || "") || undefined,
     note: String(formData.get("note") || "").trim(),
     evidenceType: String(formData.get("evidenceType")),
     merchantTaxId: String(formData.get("merchantTaxId") || "").trim() || undefined,

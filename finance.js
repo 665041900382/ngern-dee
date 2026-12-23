@@ -23,6 +23,12 @@ export function isValidDate(value) {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
+function isValidTime(value) {
+  if (typeof value !== "string" || !/^\d{2}:\d{2}$/.test(value)) return false;
+  const [hours, minutes] = value.split(":").map(Number);
+  return hours <= 23 && minutes <= 59;
+}
+
 export function advanceDate(dateString, frequency, anchorDay) {
   if (!isValidDate(dateString) || !VALID_FREQUENCIES.has(frequency)) {
     throw new Error("วันที่หรือความถี่ของรายการประจำไม่ถูกต้อง");
@@ -94,6 +100,7 @@ function validateTransaction(value) {
     && typeof value.description === "string"
     && typeof value.category === "string"
     && isValidDate(value.date)
+    && (value.time === undefined || isValidTime(value.time))
     && (value.note === undefined || typeof value.note === "string")
     && (value.evidenceType === undefined || VALID_EVIDENCE_TYPES.has(value.evidenceType))
     && (value.merchantTaxId === undefined || typeof value.merchantTaxId === "string")
@@ -205,16 +212,27 @@ function parseTransferAmount(lines) {
 
 function looksLikeDateLine(line) {
   return /\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}/.test(line)
-    || /\d{1,2}\s*(?:ม\.ค\.|มกราคม|ก\.พ\.|กุมภาพันธ์|มี\.ค\.|มีนาคม|เม\.ย\.|เมษายน|พ\.ค\.|พฤษภาคม|มิ\.ย\.|มิถุนายน|ก\.ค\.|กรกฎาคม|ส\.ค\.|สิงหาคม|ก\.ย\.|กันยายน|ต\.ค\.|ตุลาคม|พ\.ย\.|พฤศจิกายน|ธ\.ค\.|ธันวาคม)\s*\d{4}/.test(line);
+    || /\d{1,2}\s*(?:ม\.ค\.|มกราคม|ก\.พ\.|กุมภาพันธ์|มี\.ค\.|มีนาคม|เม\.ย\.|เมษายน|พ\.ค\.|พฤษภาคม|มิ\.ย\.|มิถุนายน|ก\.ค\.|กรกฎาคม|ส\.ค\.|สิงหาคม|ก\.ย\.|กันยายน|ต\.ค\.|ตุลาคม|พ\.ย\.|พฤศจิกายน|ธ\.ค\.|ธันวาคม)\s*\d{2,4}/.test(line);
 }
 
-function parseDateFromText(text) {
+function normalizeOcrDigits(text) {
   const thaiDigits = "๐๑๒๓๔๕๖๗๘๙";
-  const normalizedText = text.replace(/[๐-๙Oo]/g, (character) => {
+  return text.replace(/[๐-๙Oo]/g, (character) => {
     if (character === "O" || character === "o") return "0";
     return String(thaiDigits.indexOf(character));
   });
-  const dateLine = normalizedText.split(/\r?\n/).find((line) => /วันที่|date/i.test(line));
+}
+
+function parseDateFromText(text) {
+  const normalizedText = normalizeOcrDigits(text);
+  const lines = normalizedText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const successIndex = lines.findLastIndex((line) => /โอนเงินสำเร็จ|รายการโอนเงินสำเร็จ|transfer\s*successful|transaction\s*completed/i.test(line));
+  const dateAfterSuccess = successIndex >= 0
+    ? lines.slice(successIndex + 1, successIndex + 4).find(looksLikeDateLine)
+    : undefined;
+  const dateLine = dateAfterSuccess
+    || lines.find((line) => /วันที่|date/i.test(line) && looksLikeDateLine(line))
+    || lines.find(looksLikeDateLine);
   const numericDate = dateLine?.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/)
     || normalizedText.match(/(?:^|\D)(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})(?!\d)/)
     || dateLine?.match(/(\d{1,2})\D{1,3}(\d{1,2})\D{1,3}(\d{2,4})/);
@@ -240,13 +258,27 @@ function parseDateFromText(text) {
     ["ต.ค.", 10], ["ตุลาคม", 10], ["พ.ย.", 11], ["พฤศจิกายน", 11], ["ธ.ค.", 12], ["ธันวาคม", 12],
   ]);
   for (const [monthText, month] of thaiMonths) {
-    const match = text.match(new RegExp(`(\\d{1,2})\\s*${monthText.replace(".", "\\.")}\\s*(\\d{4})`));
+    const match = normalizedText.match(new RegExp(`(\\d{1,2})\\s*${monthText.replaceAll(".", "\\.")}\\s*(\\d{2,4})`));
     if (!match) continue;
     let year = Number(match[2]);
+    if (year < 100) year += 2500;
     if (year >= 2400) year -= 543;
     if (year < 1900 || year > 2200) return null;
     const isoDate = `${year}-${String(month).padStart(2, "0")}-${String(Number(match[1])).padStart(2, "0")}`;
     if (isValidDate(isoDate)) return isoDate;
+  }
+  return null;
+}
+
+function parseTimeFromText(text) {
+  const normalizedText = normalizeOcrDigits(text);
+  const lines = normalizedText.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const successIndex = lines.findLastIndex((line) => /โอนเงินสำเร็จ|รายการโอนเงินสำเร็จ|transfer\s*successful|transaction\s*completed/i.test(line));
+  const nearbyLines = successIndex >= 0 ? lines.slice(successIndex, successIndex + 3) : [];
+  const candidates = [...nearbyLines, ...lines.filter((line) => !nearbyLines.includes(line))];
+  for (const line of candidates) {
+    const match = line.match(/(?:^|\D)([01]?\d|2[0-3])[:：.]([0-5]\d)(?:[:：.]([0-5]\d))?\s*(?:น\.?|นาฬิกา)?/i);
+    if (match) return `${String(Number(match[1])).padStart(2, "0")}:${match[2]}`;
   }
   return null;
 }
@@ -286,6 +318,7 @@ export function parseDocumentText(text, kind) {
     evidenceType: transfer ? "transfer-slip" : "receipt",
     amount,
     date: parseDateFromText(text),
+    time: transfer ? parseTimeFromText(text) : null,
     description: descriptionLine?.slice(0, 100) || (transfer ? "โอนเงิน" : ""),
     note: transfer ? "สลิปโอนเงิน — โปรดตรวจสอบผู้รับและวัตถุประสงค์" : "",
     merchantTaxId: taxIdMatch?.[1].replace(/\D/g, "") || "",

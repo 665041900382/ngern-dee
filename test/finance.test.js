@@ -80,6 +80,16 @@ test("extracts transfer amount and suggests income for incoming transfer slips",
   assert.equal(parsed.evidenceType, "transfer-slip");
 });
 
+test("extracts Thai abbreviated transfer date and time beneath success text", () => {
+  const parsed = parseDocumentText(`โอนเงินสำเร็จ
+26 ม.ค. 65 05:10 น.
+จำนวน:
+888.00 บาท`, "transfer-slip");
+  assert.equal(parsed.date, "2022-01-26");
+  assert.equal(parsed.time, "05:10");
+  assert.equal(parsed.amount, 888);
+});
+
 test("uses the transfer amount instead of the fee or remaining balance", () => {
   const parsed = parseDocumentText(`ทำรายการสำเร็จ
 จำนวน:
@@ -88,6 +98,29 @@ test("uses the transfer amount instead of the fee or remaining balance", () => {
 0.00 บาท
 ยอดเงินคงเหลือ: 83,888.00 บาท`, "transfer-slip");
   assert.equal(parsed.amount, 888);
+});
+
+test("accepts valid optional transaction times and rejects malformed backup times", () => {
+  const transaction = {
+    id: "timed-entry",
+    type: "expense",
+    amount: 10,
+    description: "กาแฟ",
+    category: "อาหาร",
+    date: "2026-12-23",
+    time: "05:10",
+  };
+  const backup = {
+    version: 2,
+    transactions: [transaction],
+    recurringRules: [],
+    categories: { income: ["เงินเดือน"], expense: ["อาหาร"] },
+  };
+  assert.equal(validateBackup(backup).transactions[0].time, "05:10");
+  assert.throws(() => validateBackup({
+    ...backup,
+    transactions: [{ ...transaction, time: "25:61" }],
+  }), /ข้อมูลในไฟล์สำรองไม่ครบหรือไม่ถูกต้อง/);
 });
 
 test("normalizes Thai and OCR-confused digits in dates and reads branch numbers", () => {
