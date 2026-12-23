@@ -23,6 +23,7 @@ const appFiles = [
   "styles.css",
   "app.js",
   "finance.js",
+  "reports.js",
   "attachments.js",
   "manifest.json",
   "sw.js",

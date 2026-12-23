@@ -1,6 +1,6 @@
-const CACHE_NAME = "ngern-dee-shell-v12";
+const CACHE_NAME = "ngern-dee-shell-v13";
 const APP_SHELL = [
-  "./", "./index.html", "./styles.css", "./app.js", "./finance.js", "./attachments.js",
+  "./", "./index.html", "./styles.css", "./app.js", "./finance.js", "./reports.js", "./attachments.js",
   "./manifest.json", "./icon.svg", "./vendor/tesseract.js/tesseract.esm.min.js",
   "./vendor/tesseract.js/worker.min.js",
 ].map((path) => new URL(path, self.registration.scope).href);

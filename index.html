@@ -243,6 +243,7 @@
             <h2>ประวัติรายการ</h2>
           </div>
           <div class="backup-actions">
+            <button id="reportButton" class="text-button" type="button">รายงาน PDF</button>
             <button id="exportButton" class="text-button" type="button">ส่งออกข้อมูล</button>
             <button id="importButton" class="text-button" type="button">นำเข้าข้อมูล</button>
             <input id="importFile" type="file" accept="application/json,.json" hidden>
@@ -266,6 +267,28 @@
           <button id="capturePhotoButton" class="primary-button" type="button" disabled>ถ่ายภาพ</button>
         </div>
       </div>
+    </dialog>
+    <dialog id="reportDialog" class="report-dialog" aria-labelledby="reportTitle">
+      <form id="reportForm" class="report-dialog-content">
+        <h2 id="reportTitle">สร้างรายงานการเงิน</h2>
+        <label class="field">
+          <span>ช่วงรายงาน</span>
+          <select id="reportPeriod" name="period">
+            <option value="weekly">รายสัปดาห์ (จันทร์–อาทิตย์)</option>
+            <option value="monthly" selected>รายเดือน</option>
+          </select>
+        </label>
+        <label class="field">
+          <span id="reportDateLabel">เลือกวันที่ในเดือนที่ต้องการ</span>
+          <input id="reportDate" name="date" type="date" required>
+        </label>
+        <p id="reportRangePreview" class="report-range-preview"></p>
+        <p class="report-help">จะเปิดหน้ารายงานภาษาไทย จากเมนูพิมพ์ของมือถือเลือก “บันทึกเป็น PDF” หรือแชร์/บันทึกไปยังตำแหน่งที่ต้องการ</p>
+        <div class="camera-actions">
+          <button id="cancelReportButton" class="secondary-button" type="button">ยกเลิก</button>
+          <button class="primary-button" type="submit">เปิดรายงาน</button>
+        </div>
+      </form>
     </dialog>
     <script type="importmap">
       {

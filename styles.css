@@ -108,6 +108,12 @@ h2 { margin: 0; font-size: 19px; line-height: 1.35; }
 .camera-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .camera-actions button { min-height: 46px; }
 .camera-actions .primary-button:disabled { opacity: .55; cursor: wait; }
+.report-dialog { width: min(460px, calc(100% - 24px)); max-width: none; padding: 0; border: 0; border-radius: 16px; color: var(--ink); background: white; box-shadow: 0 18px 60px rgb(0 0 0 / 24%); }
+.report-dialog::backdrop { background: rgb(16 28 21 / 58%); }
+.report-dialog-content { display: grid; gap: 13px; padding: 20px; }
+.report-dialog-content h2 { margin: 0; }
+.report-range-preview { margin: 0; color: var(--green-dark); font-size: 13px; font-weight: 600; }
+.report-help { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
 .ocr-status { min-height: 18px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
 .document-preview { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .document-preview img { width: 64px; height: 64px; border: 1px solid var(--line); border-radius: 9px; object-fit: cover; background: white; }

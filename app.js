@@ -6,6 +6,7 @@ import {
   parseDocumentText,
   validateBackup,
 } from "./finance.js";
+import { getReportRange, summarizeTransactions } from "./reports.js";
 import {
   blobToDataUrl,
   dataUrlToBlob,
@@ -52,6 +53,14 @@ const elements = {
   importButton: document.querySelector("#importButton"),
   importFile: document.querySelector("#importFile"),
   installButton: document.querySelector("#installButton"),
+  reportButton: document.querySelector("#reportButton"),
+  reportDialog: document.querySelector("#reportDialog"),
+  reportForm: document.querySelector("#reportForm"),
+  reportPeriod: document.querySelector("#reportPeriod"),
+  reportDate: document.querySelector("#reportDate"),
+  reportDateLabel: document.querySelector("#reportDateLabel"),
+  reportRangePreview: document.querySelector("#reportRangePreview"),
+  cancelReportButton: document.querySelector("#cancelReportButton"),
 };
 
 let state;
@@ -377,6 +386,132 @@ function formatDate(dateString) {
   const [year, month, day] = dateString.split("-").map(Number);
   return new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", year: "numeric" })
     .format(new Date(year, month - 1, day));
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;",
+    "'": "&#39;",
+  })[character]);
+}
+
+function formatReportRange(startDate, endDate) {
+  return `${formatDate(startDate)} – ${formatDate(endDate)}`;
+}
+
+function updateReportRangePreview() {
+  elements.reportDateLabel.textContent = elements.reportPeriod.value === "weekly"
+    ? "เลือกวันใดก็ได้ในสัปดาห์ที่ต้องการ"
+    : "เลือกวันที่ในเดือนที่ต้องการ";
+  try {
+    const range = getReportRange(elements.reportPeriod.value, elements.reportDate.value);
+    elements.reportRangePreview.textContent = `ช่วงรายงาน: ${formatReportRange(range.startDate, range.endDate)}`;
+  } catch {
+    elements.reportRangePreview.textContent = "เลือกวันที่เพื่อดูช่วงรายงาน";
+  }
+}
+
+function reportRows(items, emptyMessage, renderItem) {
+  return items.length
+    ? items.map(renderItem).join("")
+    : `<tr><td class="empty-cell" colspan="4">${escapeHtml(emptyMessage)}</td></tr>`;
+}
+
+function createReportHtml(range, report) {
+  const generatedAt = new Intl.DateTimeFormat("th-TH", {
+    dateStyle: "long",
+    timeStyle: "short",
+  }).format(new Date());
+  const categoryRows = reportRows(report.categories, "ไม่มีรายจ่ายในช่วงนี้", (category, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>${escapeHtml(category.name)}</td>
+      <td>${category.count.toLocaleString("th-TH")} รายการ</td>
+      <td class="number">${formatCurrency(category.amount)}</td>
+    </tr>`);
+  const itemRows = reportRows(report.items, "ยังไม่มีชื่อรายการหรือหมายเหตุให้สรุป", (item, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>${escapeHtml(item.name)}</td>
+      <td>${item.count.toLocaleString("th-TH")} รายการ</td>
+      <td class="number">${formatCurrency(item.amount)}</td>
+    </tr>`);
+  const transactionRows = reportRows(report.entries, "ไม่มีรายการในช่วงนี้", (entry) => `
+    <tr>
+      <td>${formatDate(entry.date)}${entry.time ? `<br>${escapeHtml(entry.time)} น.` : ""}</td>
+      <td>${entry.type === "income" ? "รายรับ" : "รายจ่าย"}</td>
+      <td>${escapeHtml(entry.description)}${entry.note ? `<small>${escapeHtml(entry.note)}</small>` : ""}</td>
+      <td>${escapeHtml(entry.category)}</td>
+      <td class="number">${entry.type === "income" ? "+" : "−"}${formatCurrency(entry.amount)}</td>
+    </tr>`);
+  return `<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>รายงานเงินดี ${escapeHtml(range.startDate)}–${escapeHtml(range.endDate)}</title>
+  <style>
+    :root { color-scheme: light; font-family: "Leelawadee UI", "Noto Sans Thai", Tahoma, sans-serif; color: #1d2b24; }
+    body { max-width: 900px; margin: 0 auto; padding: 24px; }
+    h1 { margin: 0 0 4px; color: #176745; font-size: 25px; }
+    h2 { margin: 24px 0 8px; font-size: 17px; }
+    p { margin: 4px 0; }
+    .muted, small, .note { color: #637168; font-size: 12px; }
+    .actions { display: flex; justify-content: flex-end; margin-bottom: 20px; }
+    button { padding: 10px 16px; border: 0; border-radius: 8px; color: #fff; background: #23845b; font: inherit; font-weight: 700; }
+    .totals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 18px 0; }
+    .card { padding: 13px; border: 1px solid #dfe8e1; border-radius: 10px; }
+    .card strong { display: block; margin-top: 5px; font-size: 18px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 7px; border-bottom: 1px solid #e5eae6; text-align: left; vertical-align: top; }
+    th { background: #f1f6f2; }
+    td small { display: block; margin-top: 3px; white-space: pre-wrap; }
+    .number { text-align: right; white-space: nowrap; }
+    .empty-cell { padding: 14px; color: #748078; text-align: center; }
+    .note { margin-top: 8px; line-height: 1.5; }
+    @media (max-width: 520px) { body { padding: 14px; } .totals { grid-template-columns: 1fr; } table { font-size: 11px; } th, td { padding: 6px 4px; } }
+    @media print { body { max-width: none; padding: 0; } .actions { display: none; } h2 { break-after: avoid; } tr { break-inside: avoid; } }
+  </style>
+</head>
+<body>
+  <div class="actions"><button type="button" onclick="window.print()">พิมพ์ / บันทึกเป็น PDF</button></div>
+  <h1>รายงานรายรับ–รายจ่าย</h1>
+  <p><strong>${escapeHtml(formatReportRange(range.startDate, range.endDate))}</strong></p>
+  <p class="muted">สร้างเมื่อ ${escapeHtml(generatedAt)} · สรุปจากข้อมูลที่บันทึกในแอป</p>
+  <section class="totals">
+    <div class="card">รายรับ<strong>${formatCurrency(report.income)}</strong></div>
+    <div class="card">รายจ่าย<strong>${formatCurrency(report.expense)}</strong></div>
+    <div class="card">คงเหลือสุทธิ<strong>${formatCurrency(report.balance)}</strong></div>
+  </section>
+  <h2>รายจ่ายตามหมวดหมู่</h2>
+  <table><thead><tr><th>#</th><th>หมวดหมู่</th><th>จำนวน</th><th class="number">รวม</th></tr></thead><tbody>${categoryRows}</tbody></table>
+  <h2>รายการ/คำที่พบบ่อยในชื่อและหมายเหตุ</h2>
+  <table><thead><tr><th>#</th><th>คำที่พบ</th><th>จำนวนรายการ</th><th class="number">ยอดของรายการที่มีคำนี้</th></tr></thead><tbody>${itemRows}</tbody></table>
+  <p class="note">นับจำนวนรายการที่มีคำในชื่อหรือหมายเหตุ ไม่ใช่จำนวนแก้วหรือชิ้น เว้นแต่ระบุไว้ในข้อมูลเอง ยอดตามคำอาจซ้ำกันได้เมื่อรายการเดียวมีหลายคำ</p>
+  <h2>รายละเอียดทุกรายการ</h2>
+  <table><thead><tr><th>วันที่/เวลา</th><th>ประเภท</th><th>รายการ/หมายเหตุ</th><th>หมวดหมู่</th><th class="number">จำนวนเงิน</th></tr></thead><tbody>${transactionRows}</tbody></table>
+</body>
+</html>`;
+}
+
+function openFinancialReport(period, dateString) {
+  try {
+    const range = getReportRange(period, dateString);
+    const report = summarizeTransactions(state.transactions, range.startDate, range.endDate);
+    const reportWindow = window.open("", "_blank");
+    if (!reportWindow) {
+      showMessage("เปิดรายงานไม่ได้ กรุณาอนุญาตหน้าต่างป๊อปอัปสำหรับแอปนี้", true);
+      return;
+    }
+    reportWindow.document.open();
+    reportWindow.document.write(createReportHtml(range, report));
+    reportWindow.document.close();
+  } catch (error) {
+    showMessage(`สร้างรายงานไม่สำเร็จ: ${error.message}`, true);
+  }
 }
 
 function selectedType(form) {
@@ -868,6 +1003,20 @@ elements.cameraDialog.addEventListener("close", stopCamera);
 elements.documentFile.addEventListener("change", handleDocumentSelection);
 elements.removeDocumentButton.addEventListener("click", removeSelectedDocument);
 elements.exportButton.addEventListener("click", exportBackup);
+elements.reportButton.addEventListener("click", () => {
+  elements.reportDate.value = localDateString();
+  updateReportRangePreview();
+  elements.reportDialog.showModal();
+});
+elements.reportPeriod.addEventListener("change", updateReportRangePreview);
+elements.reportDate.addEventListener("change", updateReportRangePreview);
+elements.cancelReportButton.addEventListener("click", () => elements.reportDialog.close());
+elements.reportForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!elements.reportForm.reportValidity()) return;
+  openFinancialReport(elements.reportPeriod.value, elements.reportDate.value);
+  elements.reportDialog.close();
+});
 elements.importButton.addEventListener("click", () => elements.importFile.click());
 elements.importFile.addEventListener("change", importBackup);
 
