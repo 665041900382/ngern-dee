@@ -149,10 +149,14 @@
                   <option value="transfer-slip">สลิปโอนเงิน</option>
                 </select>
               </label>
+              <button id="cameraButton" class="file-picker" type="button">
+                <span aria-hidden="true">📷</span>
+                <span>ถ่ายรูป</span>
+              </button>
               <label class="file-picker">
                 <input id="documentFile" type="file" accept="image/*">
-                <span aria-hidden="true">📷</span>
-                <span>ถ่ายรูปหรือเลือกรูปจากเครื่อง</span>
+                <span aria-hidden="true">🖼️</span>
+                <span>เลือกรูปจากเครื่อง</span>
               </label>
               <p id="ocrStatus" class="ocr-status" role="status" aria-live="polite"></p>
               <div id="documentPreview" class="document-preview" hidden>
@@ -248,6 +252,17 @@
         <span>เงินดี · ใช้ได้แม้ออฟไลน์</span>
       </footer>
     </main>
+    <dialog id="cameraDialog" class="camera-dialog" aria-labelledby="cameraTitle">
+      <div class="camera-dialog-content">
+        <h2 id="cameraTitle">ถ่ายรูปเอกสาร</h2>
+        <video id="cameraVideo" autoplay playsinline muted aria-label="ภาพตัวอย่างจากกล้อง"></video>
+        <p id="cameraStatus" class="ocr-status" role="status" aria-live="polite">กำลังเตรียมกล้อง…</p>
+        <div class="camera-actions">
+          <button id="cancelCameraButton" class="secondary-button" type="button">ยกเลิก</button>
+          <button id="capturePhotoButton" class="primary-button" type="button" disabled>ถ่ายภาพ</button>
+        </div>
+      </div>
+    </dialog>
     <script type="importmap">
       {
         "imports": {

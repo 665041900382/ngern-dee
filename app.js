@@ -37,6 +37,12 @@ const elements = {
   addCategoryButton: document.querySelector("#addCategoryButton"),
   cancelEditButton: document.querySelector("#cancelEditButton"),
   documentKind: document.querySelector("#documentKind"),
+  cameraButton: document.querySelector("#cameraButton"),
+  cameraDialog: document.querySelector("#cameraDialog"),
+  cameraVideo: document.querySelector("#cameraVideo"),
+  cameraStatus: document.querySelector("#cameraStatus"),
+  cancelCameraButton: document.querySelector("#cancelCameraButton"),
+  capturePhotoButton: document.querySelector("#capturePhotoButton"),
   documentFile: document.querySelector("#documentFile"),
   ocrStatus: document.querySelector("#ocrStatus"),
   documentPreview: document.querySelector("#documentPreview"),
@@ -56,6 +62,7 @@ let ocrWorkerPromise;
 let selectedDocument = null;
 let previewUrl = null;
 let documentRemoved = false;
+let cameraStream = null;
 
 function createId() {
   return crypto.randomUUID();
@@ -164,9 +171,97 @@ function applyDocumentText(text, kind) {
     : "อ่านรูปบนอุปกรณ์แล้ว โปรดตรวจสอบข้อมูลก่อนบันทึก";
 }
 
-async function handleDocumentSelection() {
-  const [file] = elements.documentFile.files;
-  elements.documentFile.value = "";
+function cameraErrorMessage(error) {
+  if (error?.name === "NotAllowedError" || error?.name === "SecurityError") {
+    return "ไม่ได้รับอนุญาตให้ใช้กล้อง โปรดอนุญาตสิทธิ์กล้องในการตั้งค่าเบราว์เซอร์ หรือเลือกรูปจากเครื่อง";
+  }
+  if (error?.name === "NotFoundError" || error?.name === "OverconstrainedError") {
+    return "ไม่พบกล้องที่ใช้งานได้ กรุณาเลือกรูปจากเครื่อง";
+  }
+  if (error?.name === "NotReadableError") {
+    return "เปิดกล้องไม่ได้ อาจมีแอปอื่นกำลังใช้งานกล้องอยู่ กรุณาลองอีกครั้งหรือเลือกรูปจากเครื่อง";
+  }
+  return "เปิดกล้องไม่สำเร็จ กรุณาตรวจสอบสิทธิ์กล้องหรือลองเลือกรูปจากเครื่อง";
+}
+
+function stopCamera() {
+  cameraStream?.getTracks().forEach((track) => track.stop());
+  cameraStream = null;
+  elements.cameraVideo.srcObject = null;
+  elements.capturePhotoButton.disabled = true;
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showMessage("เบราว์เซอร์นี้เปิดกล้องในแอปไม่ได้ กรุณาเลือกรูปจากเครื่องแทน", true);
+    return;
+  }
+  if (typeof elements.cameraDialog.showModal !== "function") {
+    showMessage("เบราว์เซอร์นี้ไม่รองรับหน้าต่างกล้อง กรุณาเลือกรูปจากเครื่องแทน", true);
+    return;
+  }
+  elements.cameraStatus.textContent = "กำลังเปิดกล้อง…";
+  try {
+    elements.cameraDialog.showModal();
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: "environment" } },
+    });
+    if (!elements.cameraDialog.open) {
+      stopCamera();
+      return;
+    }
+    elements.cameraVideo.srcObject = cameraStream;
+    await elements.cameraVideo.play();
+    elements.cameraStatus.textContent = "จัดเอกสารให้อยู่ในกรอบ แล้วแตะถ่ายภาพ";
+    elements.capturePhotoButton.disabled = false;
+  } catch (error) {
+    stopCamera();
+    if (elements.cameraDialog.open) {
+      elements.cameraStatus.textContent = cameraErrorMessage(error);
+    } else {
+      showMessage(cameraErrorMessage(error), true);
+    }
+  }
+}
+
+async function captureCameraPhoto() {
+  const { videoWidth, videoHeight } = elements.cameraVideo;
+  if (!videoWidth || !videoHeight) {
+    elements.cameraStatus.textContent = "กล้องยังไม่พร้อม กรุณารอสักครู่";
+    return;
+  }
+  elements.capturePhotoButton.disabled = true;
+  const scale = Math.min(1, 2560 / Math.max(videoWidth, videoHeight));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(videoWidth * scale);
+  canvas.height = Math.round(videoHeight * scale);
+  const context = canvas.getContext("2d");
+  if (!context) {
+    elements.cameraStatus.textContent = "เตรียมรูปไม่สำเร็จ กรุณาลองอีกครั้ง";
+    elements.capturePhotoButton.disabled = false;
+    return;
+  }
+  context.drawImage(elements.cameraVideo, 0, 0, canvas.width, canvas.height);
+  const image = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+  if (!image) {
+    elements.cameraStatus.textContent = "สร้างไฟล์รูปไม่สำเร็จ กรุณาลองอีกครั้ง";
+    elements.capturePhotoButton.disabled = false;
+    return;
+  }
+  const file = new File([image], "camera-capture.jpg", { type: "image/jpeg", lastModified: Date.now() });
+  elements.cameraDialog.close();
+  await processDocumentFile(file);
+}
+
+async function handleDocumentSelection(event) {
+  const input = event.currentTarget;
+  const [file] = input.files;
+  input.value = "";
+  await processDocumentFile(file);
+}
+
+async function processDocumentFile(file) {
   if (!file) return;
   const supportedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
   if (!supportedTypes.has(file.type)) {
@@ -198,6 +293,7 @@ async function handleDocumentSelection() {
   if (existingDocumentId) selectedDocument.replacedDocumentId = existingDocumentId;
   const submitButton = elements.transactionForm.querySelector('button[type="submit"]');
   submitButton.disabled = true;
+  elements.cameraButton.disabled = true;
   elements.documentFile.disabled = true;
   try {
     const worker = await getOcrWorker();
@@ -208,6 +304,7 @@ async function handleDocumentSelection() {
     elements.ocrStatus.textContent = `อ่านข้อความไม่สำเร็จ (${detail}) กรุณากรอกข้อมูลเองได้`;
   } finally {
     submitButton.disabled = false;
+    elements.cameraButton.disabled = false;
     elements.documentFile.disabled = false;
   }
 }
@@ -760,8 +857,10 @@ elements.recurringForm.elements.type.addEventListener("change", () => refreshCat
 elements.monthPicker.addEventListener("change", summarize);
 elements.addCategoryButton.addEventListener("click", addCategory);
 elements.cancelEditButton.addEventListener("click", cancelEdit);
-elements.documentFile.addEventListener("change", handleDocumentSelection);
-elements.removeDocumentButton.addEventListener("click", removeSelectedDocument);
+elements.cameraButton.addEventListener("click", openCamera);
+elements.cancelCameraButton.addEventListener("click", () => elements.cameraDialog.close());
+elements.capturePhotoButton.addEventListener("click", captureCameraPhoto);
+elements.cameraDialog.addEventListener("close", stopCamera);
 elements.documentFile.addEventListener("change", handleDocumentSelection);
 elements.removeDocumentButton.addEventListener("click", removeSelectedDocument);
 elements.exportButton.addEventListener("click", exportBackup);
